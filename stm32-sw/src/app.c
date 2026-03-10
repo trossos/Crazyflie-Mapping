@@ -38,8 +38,8 @@ void appMain() {
     // }
 
     CPXPacket_t txPacket;
-    cpxInitRoute(CPX_T_STM32, CPX_T_WIFI_HOST,
-                 MAPPER_CPX_FUNCTION, &txPacket.route);
+    cpxInitRoute(CPX_T_STM32, CPX_T_GAP8,
+             MAPPER_CPX_FUNCTION, &txPacket.route);
 
     ScanPacket_t scan;
     uint32_t packet_count = 0;

@@ -1,161 +1,155 @@
 import socket
 import struct
-import math
+import numpy as np
 import matplotlib.pyplot as plt
-import time
 
 AI_DECK_IP   = "192.168.4.1"
 AI_DECK_PORT = 5000
 MY_PORT      = 5001
 
-# Confirmed layout from debug: payload starts at byte 4
-# ScanPacket_t (packed, 73 bytes):
-#   [0]     uint8  num_points
-#   [1-20]  float  x[5]
-#   [21-40] float  y[5]
-#   [41-60] float  z[5]
-#   [61-64] float  pose_x
-#   [65-68] float  pose_y
-#   [69-72] float  pose_yaw
-HEADER_SIZE  = 4    # length(2) + route(1) + function(1)
-OFF_NUM      = 0
-OFF_X        = 1
-OFF_Y        = 21
-OFF_Z        = 41
-OFF_POSE_X   = 61
-OFF_POSE_Y   = 65
-OFF_POSE_YAW = 69
-PAYLOAD_SIZE = 73
-CPX_F_APP    = 0x05
-
-SENSOR_NAMES  = ["FRONT", "BACK", "LEFT", "RIGHT", "UP"]
-SENSOR_COLORS = ["red",   "blue", "green", "orange", "purple"]
+MAP_SIZE      = 200
+MAP_RES       = 0.05
+MAP_ORIGIN    = 100
+CPX_F_MAP     = 10
+CPX_F_POSE    = 11
+MAP_DELTA_END = 255
 
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 sock.bind(("0.0.0.0", MY_PORT))
-sock.settimeout(2.0)
+sock.settimeout(10.0)
 
-print(f"Sending FER magic to {AI_DECK_IP}:{AI_DECK_PORT}...")
+print("Sending FER...")
 sock.sendto(b"FER", (AI_DECK_IP, AI_DECK_PORT))
-print("Waiting for data...\n")
+print("Waiting for map...\\n")
+
+grid      = np.zeros((MAP_SIZE, MAP_SIZE), dtype=np.float32)
+pose      = (0.0, 0.0, 0.0)
+last_scan = {}
 
 plt.ion()
-fig, ax = plt.subplots(figsize=(8, 8))
+fig, ax = plt.subplots(figsize=(9, 9))
 
-last_draw = 0
-DRAW_INTERVAL = 0.5
+SENSOR_CFG = {
+    'FRONT': ( 1,  0),
+    'BACK':  (-1,  0),
+    'LEFT':  ( 0,  1),
+    'RIGHT': ( 0, -1),
+}
+SENSOR_COLORS = {
+    'FRONT': 'lime',
+    'BACK':  'cyan',
+    'LEFT':  'magenta',
+    'RIGHT': 'yellow',
+}
+
+def draw_map():
+    px, py, pyaw = pose
+    extent = [
+        -MAP_ORIGIN * MAP_RES,  MAP_ORIGIN * MAP_RES,
+        -MAP_ORIGIN * MAP_RES,  MAP_ORIGIN * MAP_RES,
+    ]
+
+    ax.clear()
+    ax.imshow(
+        grid,
+        origin='lower',
+        cmap='coolwarm',
+        vmin=-100, vmax=100,
+        extent=extent,
+        interpolation='nearest'
+    )
+
+    # Drone marker
+    ax.plot(px, py, 'k^', markersize=10, zorder=6, label='Drone')
+
+    # Heading arrow
+    ax.annotate('',
+        xy=(px + 0.25 * np.cos(pyaw),
+            py + 0.25 * np.sin(pyaw)),
+        xytext=(px, py),
+        arrowprops=dict(arrowstyle='->', color='black', lw=2),
+        zorder=7
+    )
+
+    # Wall markers from latest scan
+    cos_y = np.cos(pyaw)
+    sin_y = np.sin(pyaw)
+    for name, dist in last_scan.items():
+        if name not in SENSOR_CFG or dist < 0.01:
+            continue
+        bx, by = SENSOR_CFG[name]
+        wx = px + (bx * dist) * cos_y - (by * dist) * sin_y
+        wy = py + (bx * dist) * sin_y + (by * dist) * cos_y
+        ax.plot(wx, wy, 'x',
+                markersize=14, markeredgewidth=3,
+                color=SENSOR_COLORS[name], zorder=8,
+                label=f'{name} {dist:.2f}m')
+        ax.annotate(f'{name}\\n{dist:.2f}m',
+                    xy=(wx, wy),
+                    xytext=(wx + 0.08, wy + 0.08),
+                    fontsize=7,
+                    color=SENSOR_COLORS[name],
+                    zorder=9)
+
+    ax.set_xlim(-MAP_ORIGIN * MAP_RES, MAP_ORIGIN * MAP_RES)
+    ax.set_ylim(-MAP_ORIGIN * MAP_RES, MAP_ORIGIN * MAP_RES)
+    ax.set_title(
+        f"Occupancy Map  pose=({px:.2f}, {py:.2f})  "
+        f"yaw={np.degrees(pyaw):.1f}deg  "
+        f"nz={int(np.count_nonzero(grid))}",
+        fontsize=10
+    )
+    ax.set_xlabel("X (m)")
+    ax.set_ylabel("Y (m)")
+    ax.legend(loc='upper right', fontsize=7, markerscale=0.8)
+    ax.grid(True, alpha=0.2, color='gray')
+    ax.text(
+        MAP_ORIGIN * MAP_RES - 0.1,
+        -MAP_ORIGIN * MAP_RES + 0.1,
+        "BLUE=free  RED=wall  WHITE=unknown",
+        fontsize=7, ha='right', va='bottom',
+        bbox=dict(boxstyle='round', facecolor='white', alpha=0.7)
+    )
+    plt.pause(0.01)
 
 while True:
     try:
         data, _ = sock.recvfrom(4096)
-
-        # Validate
-        if len(data) < HEADER_SIZE + PAYLOAD_SIZE:
-            continue
-        if data[3] != CPX_F_APP:
+        if len(data) < 4:
             continue
 
-        payload = data[HEADER_SIZE:]
+        fn      = data[3]
+        payload = data[4:]
 
-        num = payload[OFF_NUM]
-        if num == 0 or num > 5:
-            continue
+        if fn == CPX_F_MAP:
+            if len(payload) < 3:
+                continue
+            row = payload[2]
 
-        # Only unpack num valid points
-        xs  = list(struct.unpack_from(f"<{num}f", payload, OFF_X))
-        ys  = list(struct.unpack_from(f"<{num}f", payload, OFF_Y))
-        zs  = list(struct.unpack_from(f"<{num}f", payload, OFF_Z))
-        pose_x, pose_y, pose_yaw = struct.unpack_from("<fff", payload, OFF_POSE_X)
-
-        # ── Console ────────────────────────────────────────────────────────────
-        print(f"\n--- scan ---")
-        print(f"  pose: x={pose_x:.3f}  y={pose_y:.3f}  "
-              f"yaw={math.degrees(pose_yaw):.1f}deg")
-        print(f"  valid points: {num}")
-        for i in range(num):
-            dist = math.sqrt(xs[i]**2 + ys[i]**2 + zs[i]**2)
-            if zs[i] > 0.01:
-                print(f"  [  UP ] z={zs[i]:.3f}m")
+            if row == MAP_DELTA_END:
+                # Full delta received — redraw
+                draw_map()
             else:
-                print(f"  [{SENSOR_NAMES[i]:5s}]  "
-                      f"x={xs[i]:+.3f}  y={ys[i]:+.3f}  dist={dist:.3f}m")
+                if len(payload) >= 3 + MAP_SIZE:
+                    row_data = struct.unpack_from(f"<{MAP_SIZE}b", payload, 3)
+                    grid[row, :] = row_data
 
-        # ── Plot (throttled) ───────────────────────────────────────────────────
-        now = time.time()
-        if now - last_draw < DRAW_INTERVAL:
-            continue
-        last_draw = now
-
-        ax.clear()
-        ax.set_xlim(-4, 4)
-        ax.set_ylim(-4, 4)
-        ax.set_aspect('equal')
-        ax.grid(True, alpha=0.3)
-        ax.set_xlabel("X body frame (m)")
-        ax.set_ylabel("Y body frame (m)")
-        ax.set_title(
-            f"pose=({pose_x:.3f}, {pose_y:.3f})  "
-            f"yaw={math.degrees(pose_yaw):.1f}deg  "
-            f"pts={num}",
-            fontsize=11
-        )
-
-        # Drone triangle pointing +X (front)
-        drone = plt.Polygon(
-            [[ 0.20,  0.00],
-             [-0.15,  0.15],
-             [-0.15, -0.15]],
-            closed=True, color='black', zorder=5
-        )
-        ax.add_patch(drone)
-        ax.text( 0.25,  0.05, "FRONT", fontsize=8, color='dimgray')
-        ax.text(-0.55,  0.05, "BACK",  fontsize=8, color='dimgray')
-        ax.text( 0.05,  0.28, "LEFT",  fontsize=8, color='dimgray')
-        ax.text( 0.05, -0.32, "RIGHT", fontsize=8, color='dimgray')
-
-        for i in range(num):
-            x = xs[i]
-            y = ys[i]
-            z = zs[i]
-            color = SENSOR_COLORS[i] if i < 5 else 'gray'
-            name  = SENSOR_NAMES[i]  if i < 5 else f"pt{i}"
-            dist  = math.sqrt(x**2 + y**2 + z**2)
-
-            if z > 0.01:
-                ax.text(
-                    -3.8, 3.6,
-                    f"CEILING: {z:.3f}m",
-                    fontsize=10, color=color,
-                    bbox=dict(boxstyle='round', facecolor='white',
-                              edgecolor=color, alpha=0.9)
-                )
-            else:
-                ax.plot([0, x], [0, y], '--',
-                        color=color, alpha=0.4, linewidth=1.5, zorder=2)
-                ax.plot(x, y, 'o',
-                        color=color, markersize=18, zorder=4,
-                        label=f"{name}: {dist:.3f}m")
-                ax.text(x, y, f"{dist:.2f}m",
-                        ha='center', va='center',
-                        fontsize=7, color='white',
-                        fontweight='bold', zorder=5)
-                ax.annotate(
-                    f"({x:+.2f}, {y:+.2f})",
-                    xy=(x, y),
-                    xytext=(x + 0.15, y + 0.15),
-                    fontsize=8, color=color
-                )
-
-        ax.legend(loc='lower right', fontsize=9,
-                  markerscale=0.6, framealpha=0.9)
-        plt.pause(0.01)
+        elif fn == CPX_F_POSE:
+            if len(payload) >= 28:
+                px, py, pyaw, df, db, dl, dr = struct.unpack_from("<7f", payload, 0)
+                pose = (px, py, pyaw)
+                last_scan = {}
+                if df > 0.01: last_scan['FRONT'] = df
+                if db > 0.01: last_scan['BACK']  = db
+                if dl > 0.01: last_scan['LEFT']  = dl
+                if dr > 0.01: last_scan['RIGHT'] = dr
 
     except socket.timeout:
-        print("timeout — resending FER...")
+        print("timeout — resending FER")
         sock.sendto(b"FER", (AI_DECK_IP, AI_DECK_PORT))
 
     except KeyboardInterrupt:
-        print("\nstopped")
+        print("stopped")
         break
 
 plt.ioff()
