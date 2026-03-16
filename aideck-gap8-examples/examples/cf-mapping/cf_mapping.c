@@ -2,10 +2,13 @@
 #include "bsp/bsp.h"
 #include "cpx.h"
 #include "map.h"
+#include "frontier.h"
 #include <string.h>
 #include <math.h>
 
 #define MAX_POINTS 5
+
+// ── structs ───────────────────────────────────────────────────────────────
 
 typedef struct __attribute__((packed)) {
     uint8_t num_points;
@@ -33,23 +36,30 @@ typedef struct __attribute__((packed)) {
     float dist_right;
 } PosePacket_t;
 
-#define CPX_F_APP   5
-#define CPX_F_MAP  10
-#define CPX_F_POSE 11
+// ── CPX IDs ───────────────────────────────────────────────────────────────
+#define CPX_F_APP    5
+#define CPX_F_MAP   10
+#define CPX_F_POSE  11
 
-#define MAP_DELTA_END 255   // sentinel row to signal end of delta
+// ── constants ─────────────────────────────────────────────────────────────
+#define MAP_DELTA_END     255
+#define FRONTIER_INTERVAL  30    // every 30 scans = 3 seconds
+#define HOVER_Z            0.5f  // must match STM32 takeoff height
+#define PKT_TYPE_WAYPOINT  0x02  // type tag for outgoing waypoint packets
 
+// ── state ─────────────────────────────────────────────────────────────────
 static CPXPacket_t rxPacket;
 static CPXPacket_t txPacket;
 PI_L2 OccupancyMap_t map;
-uint8_t dirty[MAP_SIZE];    // tracks which rows changed since last send
+uint8_t dirty[MAP_SIZE];
+
+// ── send_map_delta ────────────────────────────────────────────────────────
 
 static void send_map_delta(void)
 {
     MapChunk_t chunk;
     uint16_t chunk_idx = 0;
 
-    // Send only rows that changed
     for (int row = 0; row < MAP_SIZE; row++) {
         if (!dirty[row]) continue;
         dirty[row] = 0;
@@ -65,7 +75,7 @@ static void send_map_delta(void)
         cpxSendPacketBlocking(&txPacket);
     }
 
-    // Sentinel — tells Python this delta is complete, redraw now
+    // sentinel — tells Python to redraw
     chunk.chunk_index = chunk_idx;
     chunk.row         = MAP_DELTA_END;
     memset(chunk.data, 0, MAP_SIZE);
@@ -75,6 +85,8 @@ static void send_map_delta(void)
     txPacket.dataLength = sizeof(MapChunk_t);
     cpxSendPacketBlocking(&txPacket);
 }
+
+// ── send_pose ─────────────────────────────────────────────────────────────
 
 static void send_pose(float px, float py, float pyaw, ScanPacket_t *scan)
 {
@@ -99,30 +111,53 @@ static void send_pose(float px, float py, float pyaw, ScanPacket_t *scan)
     cpxSendPacketBlocking(&txPacket);
 }
 
+// ── send_waypoint ─────────────────────────────────────────────────────────
+
+static void send_waypoint(WaypointPacket_t *wp)
+{
+    // prefix with type tag — STM32 uses this to identify waypoint packets
+    // since STM32 cannot filter by CPX function ID
+    uint8_t buf[1 + sizeof(WaypointPacket_t)];
+    buf[0] = PKT_TYPE_WAYPOINT;
+    memcpy(buf + 1, wp, sizeof(WaypointPacket_t));
+
+    cpxInitRoute(CPX_T_GAP8, CPX_T_STM32,
+                 CPX_F_APP, &txPacket.route);
+    memcpy(txPacket.data, buf, sizeof(buf));
+    txPacket.dataLength = sizeof(buf);
+    cpxSendPacketBlocking(&txPacket);
+}
+
+// ── main loop ─────────────────────────────────────────────────────────────
+
 void start_example(void)
 {
     pi_bsp_init();
     cpxInit();
     cpxEnableFunction(CPX_F_APP);
 
-    pi_time_wait_us(1000 * 1000);
+    pi_time_wait_us(500 * 1000);
     cpxPrintToConsole(LOG_TO_CRTP, "CF-Mapper GAP8 ready");
-
+    cpxPrintToConsole(LOG_TO_CRTP, "heap before ibit");
     map_init(&map);
+    cpxPrintToConsole(LOG_TO_CRTP, "heap after ibit");
     memset(dirty, 0, sizeof(dirty));
 
     uint32_t scan_count = 0;
     ScanPacket_t scan;
 
     while (1) {
+        // receive scan from STM32 — unchanged, working
         cpxReceivePacketBlocking(CPX_F_APP, &rxPacket);
         memcpy(&scan, rxPacket.data, sizeof(ScanPacket_t));
 
+        // update map
         map_update(&map,
                    scan.pose_x, scan.pose_y, scan.pose_yaw,
                    scan.x, scan.y, scan.z,
                    scan.num_points);
 
+        // debug log
         if (scan_count % 10 == 0) {
             cpxPrintToConsole(LOG_TO_CRTP,
                 "scan #%u pts=%u pose=(%.2f,%.2f)",
@@ -132,9 +167,26 @@ void start_example(void)
                 (double)scan.pose_y);
         }
 
-        // Send pose + delta every scan
+        // send pose + map delta every scan
         send_pose(scan.pose_x, scan.pose_y, scan.pose_yaw, &scan);
         send_map_delta();
+
+        // frontier detection every FRONTIER_INTERVAL scans
+        if (scan_count % FRONTIER_INTERVAL == 0) {
+            WaypointPacket_t wp;
+            int found = frontier_find(&map,
+                                      scan.pose_x, scan.pose_y,
+                                      &wp, HOVER_Z);
+            if (found) {
+                cpxPrintToConsole(LOG_TO_CRTP,
+                    "frontier: (%.2f,%.2f)",
+                    (double)wp.x, (double)wp.y);
+            } else {
+                cpxPrintToConsole(LOG_TO_CRTP, "frontier: none");
+                wp.valid = 0;
+            }
+            send_waypoint(&wp);
+        }
 
         scan_count++;
     }

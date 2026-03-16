@@ -3,6 +3,7 @@ PMSIS_OS = freertos
 
 APP         = cf_mapping
 APP_SRCS   += cf_mapping.c
+APP_SRCS   += frontier.c 
 APP_SRCS   += map.c
 APP_SRCS   += /module/lib/cpx/src/com.c
 APP_SRCS   += /module/lib/cpx/src/cpx.c
