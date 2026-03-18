@@ -43,7 +43,7 @@ typedef struct __attribute__((packed)) {
 
 // ── constants ─────────────────────────────────────────────────────────────
 #define MAP_DELTA_END     255
-#define FRONTIER_INTERVAL  30    // every 30 scans = 3 seconds
+#define FRONTIER_INTERVAL  100    // every 30 scans = 3 seconds
 #define HOVER_Z            0.5f  // must match STM32 takeoff height
 #define PKT_TYPE_WAYPOINT  0x02  // type tag for outgoing waypoint packets
 

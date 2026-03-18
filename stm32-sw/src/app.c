@@ -5,17 +5,10 @@
 #include "task.h"
 #include "log.h"
 #include "crtp_commander_high_level.h"
+#include "param.h"
 #include <math.h>
 #include <string.h>
-#include "param.h"
 
-// autonomous flag — 0 = manual, 1 = autonomous
-// controlled from fly.py or cfclient
-static uint8_t autonomous_enabled = 0;
-
-PARAM_GROUP_START(mapper)
-PARAM_ADD(PARAM_UINT8, autonomous, &autonomous_enabled)
-PARAM_GROUP_STOP(mapper)
 #include "scan.h"
 
 #define DEBUG_MODULE "MAPPER"
@@ -24,17 +17,29 @@ PARAM_GROUP_STOP(mapper)
 // ── constants ─────────────────────────────────────────────────────────────
 #define CPX_F_APP            5
 #define PKT_TYPE_WAYPOINT    0x02
-#define OBSTACLE_STOP_M      0.25f   // stop if any range below 250mm
-#define FLIGHT_SPEED_S_PER_M 4.0f   // 4s per metre = 0.25 m/s (slow)
+#define OBSTACLE_STOP_M      0.25f
+#define FLIGHT_SPEED_S_PER_M 8.0f    // 0.25 m/s
 #define HOVER_Z              0.5f
+#define SPIN_STEP_DEG        90.0f   // degrees per spin step
+#define SPIN_STEPS           4       // 4 x 90 = full 360
+#define SPIN_STEP_DURATION   3.0f    // seconds per 90 degree turn
+#define SPIN_SETTLE_MS       2000    // wait after each step for map to update
 
-// ── shared state between tasks ────────────────────────────────────────────
+// ── autonomous param ──────────────────────────────────────────────────────
+static uint8_t autonomous_enabled = 0;
+
+PARAM_GROUP_START(mapper)
+PARAM_ADD(PARAM_UINT8, autonomous, &autonomous_enabled)
+PARAM_GROUP_STOP(mapper)
+
+// ── shared state ──────────────────────────────────────────────────────────
 static volatile float current_range_front = 9999.0f;
 static volatile float current_range_back  = 9999.0f;
 static volatile float current_range_left  = 9999.0f;
 static volatile float current_range_right = 9999.0f;
 static volatile float current_pose_x      = 0.0f;
 static volatile float current_pose_y      = 0.0f;
+static volatile float current_pose_yaw    = 0.0f;
 
 // ── waypoint struct — must match frontier.h on GAP8 ──────────────────────
 typedef struct __attribute__((packed)) {
@@ -43,6 +48,7 @@ typedef struct __attribute__((packed)) {
     float   z;
     float   yaw;
     uint8_t valid;
+    uint8_t do_spin;
 } WaypointPacket_t;
 
 // ── task 1: scan sender ───────────────────────────────────────────────────
@@ -79,7 +85,6 @@ static void scanTask(void *param)
             (uint16_t)logGetUint(idUp),
         };
 
-        // update shared obstacle ranges (mm → metres)
         current_range_front = ranges[0] / 1000.0f;
         current_range_back  = ranges[1] / 1000.0f;
         current_range_left  = ranges[2] / 1000.0f;
@@ -91,9 +96,9 @@ static void scanTask(void *param)
         scan.pose_y   = logGetFloat(idY);
         scan.pose_yaw = logGetFloat(idYaw) * (float)M_PI / 180.0f;
 
-        // update shared pose for waypoint task
-        current_pose_x = scan.pose_x;
-        current_pose_y = scan.pose_y;
+        current_pose_x   = scan.pose_x;
+        current_pose_y   = scan.pose_y;
+        current_pose_yaw = scan.pose_yaw;
 
         if (packet_count % 10 == 0) {
             DEBUG_PRINT("pose:(%.2f,%.2f,%.1fdeg) pts=%d pkt#%lu\n",
@@ -113,6 +118,39 @@ static void scanTask(void *param)
     }
 }
 
+// ── spin 360 in place ─────────────────────────────────────────────────────
+// called after arriving at a frontier to scan all directions
+
+static void do_spin(float arrival_yaw)
+{
+    DEBUG_PRINT("Spinning 360\n");
+
+    for (int step = 1; step <= SPIN_STEPS; step++) {
+        float target_yaw = arrival_yaw +
+                           (SPIN_STEP_DEG * (float)M_PI / 180.0f) * step;
+
+        // hold current x,y, just change yaw
+        crtpCommanderHighLevelGoTo(
+            current_pose_x,
+            current_pose_y,
+            HOVER_Z,
+            target_yaw,
+            SPIN_STEP_DURATION,
+            false   // absolute
+        );
+
+        // wait for turn to complete + map to accumulate scans
+        vTaskDelay(M2T((uint32_t)(SPIN_STEP_DURATION * 1000.0f)
+                       + SPIN_SETTLE_MS));
+
+        DEBUG_PRINT("Spin step %d/4 done yaw=%.1fdeg\n",
+                    step,
+                    (double)(target_yaw * 180.0f / (float)M_PI));
+    }
+
+    DEBUG_PRINT("Spin complete\n");
+}
+
 // ── task 2: waypoint receiver ─────────────────────────────────────────────
 
 static void waypointTask(void *param)
@@ -125,10 +163,9 @@ static void waypointTask(void *param)
     WaypointPacket_t wp;
 
     while (1) {
-        // blocks until any CPX_F_APP packet arrives from GAP8
         cpxInternalRouterReceiveOthers(&rxPacket);
 
-        // filter — only handle waypoint packets
+        // filter — only waypoint packets
         if (rxPacket.dataLength < 1 + sizeof(WaypointPacket_t)) continue;
         if (rxPacket.data[0] != PKT_TYPE_WAYPOINT) continue;
 
@@ -139,38 +176,57 @@ static void waypointTask(void *param)
             continue;
         }
 
-        // obstacle check before moving
-        // In waypointTask, before the obstacle check
         if (!autonomous_enabled) {
             DEBUG_PRINT("Autonomous disabled — ignoring waypoint\n");
             continue;
         }
+
+        // obstacle check
         float min_range = current_range_front;
         if (current_range_back  < min_range) min_range = current_range_back;
         if (current_range_left  < min_range) min_range = current_range_left;
         if (current_range_right < min_range) min_range = current_range_right;
 
         if (min_range < OBSTACLE_STOP_M) {
-            DEBUG_PRINT("Obstacle %.3fm — skipping waypoint\n",
-                        (double)min_range);
+            DEBUG_PRINT("Obstacle %.3fm — skipping\n", (double)min_range);
             continue;
         }
 
-        // calculate flight duration based on distance and speed
-        float dx       = wp.x - current_pose_x;
-        float dy       = wp.y - current_pose_y;
-        float dist     = sqrtf(dx*dx + dy*dy);
+        // reject tiny moves
+        float dx   = wp.x - current_pose_x;
+        float dy   = wp.y - current_pose_y;
+        float dist = sqrtf(dx*dx + dy*dy);
+
+        if (dist < 0.5f) {
+            DEBUG_PRINT("Waypoint too close %.2fm — skipping\n",
+                        (double)dist);
+            continue;
+        }
+
+        // calculate duration
         float duration = dist * FLIGHT_SPEED_S_PER_M;
         if (duration < 1.0f) duration = 1.0f;
         if (duration > 8.0f) duration = 8.0f;
 
-        DEBUG_PRINT("Waypoint (%.2f,%.2f) dist=%.2fm dur=%.1fs\n",
+        DEBUG_PRINT("-> (%.2f,%.2f) yaw=%.1fdeg dist=%.2fm dur=%.1fs\n",
                     (double)wp.x, (double)wp.y,
+                    (double)(wp.yaw * 180.0f / (float)M_PI),
                     (double)dist, (double)duration);
 
+        // fly to frontier facing the target direction
         crtpCommanderHighLevelGoTo(wp.x, wp.y, wp.z,
-                                   wp.yaw, duration,
-                                   false);  // absolute world coordinates
+                                   wp.yaw, duration, false);
+
+        // wait for travel to complete
+        vTaskDelay(M2T((uint32_t)(duration * 1000.0f)));
+
+        // spin 360 on arrival if requested
+        if (wp.do_spin) {
+            do_spin(wp.yaw);
+        }
+
+        // brief hover to let map settle before next frontier computed
+        vTaskDelay(M2T(1000));
     }
 }
 
@@ -181,5 +237,30 @@ void appMain()
     DEBUG_PRINT("Starting mapper + autonomous nav\n");
     xTaskCreate(scanTask,     "scanTask",     300, NULL, 2, NULL);
     xTaskCreate(waypointTask, "waypointTask", 300, NULL, 2, NULL);
-    DEBUG_PRINT("Created tasls\n");
+    DEBUG_PRINT("Created tasks\n");
 }
+/*
+```
+
+---
+
+## What changed
+
+**`frontier.c`** — added `MIN_FRONTIER_DIST_M` filter, added `atan2f` to compute yaw facing the frontier, sets `do_spin=1`.
+
+**`frontier.h`** — added `do_spin` field to `WaypointPacket_t`.
+
+**`app.c`** — added `do_spin` function that rotates 90° at a time with a settle delay between steps, added `current_pose_yaw` to shared state, waypointTask now waits for travel to complete before spinning, spins using absolute yaw from arrival heading.
+
+---
+
+## Timing per frontier visit
+```
+Travel to frontier:   dist * 4.0s    (e.g. 1m = 4s)
+Spin step 1 (90°):    3s turn + 2s settle = 5s
+Spin step 2 (180°):   3s turn + 2s settle = 5s
+Spin step 3 (270°):   3s turn + 2s settle = 5s
+Spin step 4 (360°):   3s turn + 2s settle = 5s
+Settle after spin:    1s
+Total per frontier:   ~25s for a 1m move
+*/
