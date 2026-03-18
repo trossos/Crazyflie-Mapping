@@ -19,7 +19,7 @@
 #define PKT_TYPE_WAYPOINT    0x02
 #define OBSTACLE_STOP_M      0.25f
 #define FLIGHT_SPEED_S_PER_M 8.0f    // 0.25 m/s
-#define HOVER_Z              0.5f
+#define HOVER_Z              0.25f
 #define SPIN_STEP_DEG        90.0f   // degrees per spin step
 #define SPIN_STEPS           4       // 4 x 90 = full 360
 #define SPIN_STEP_DURATION   3.0f    // seconds per 90 degree turn

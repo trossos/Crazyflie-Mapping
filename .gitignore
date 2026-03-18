@@ -46,4 +46,4 @@ ros2_ws/install/
 ros2_ws/log/
 
 # GAP8 Docker build output
-aideck-gap8-examples/**/BUILD/
+# aideck-gap8-examples/**/BUILD/
