@@ -21,10 +21,10 @@
 #define MAX_FLIGHT_DURATION  20.0f   // seconds cap
 #define PRE_ROTATE_DURATION  2.5f    // rotate before translating
 #define HOVER_Z              0.5f
-#define SPIN_STEPS           2       // 2 x 90 = 180 degrees
+#define SPIN_STEPS           4       // 2 x 90 = 180 degrees
 #define SPIN_STEP_DEG        90.0f
-#define SPIN_STEP_DURATION   5.0f    // seconds per 90 degree turn
-#define SPIN_SETTLE_MS       1000    // ms to wait after each spin step
+#define SPIN_STEP_DURATION   4.0f    // seconds per 90 degree turn
+#define SPIN_SETTLE_MS       500    // ms to wait after each spin step
 
 // per-direction obstacle thresholds
 #define OBSTACLE_STOP_FRONT  0.35f
@@ -106,14 +106,14 @@ static void scanTask(void *param)
         current_pose_y   = scan.pose_y;
         current_pose_yaw = scan.pose_yaw;
 
-        // if (packet_count % 10 == 0) {
-        //     DEBUG_PRINT("pose:(%.2f,%.2f,%.1fdeg) pts=%d pkt#%lu\n",
-        //                 (double)scan.pose_x,
-        //                 (double)scan.pose_y,
-        //                 (double)(scan.pose_yaw * 180.0f / (float)M_PI),
-        //                 scan.num_points,
-        //                 packet_count);
-        // }
+        if (packet_count % 10 == 0) {
+            DEBUG_PRINT("pose:(%.2f,%.2f,%.1fdeg) pts=%d pkt#%lu\n",
+                        (double)scan.pose_x,
+                        (double)scan.pose_y,
+                        (double)(scan.pose_yaw * 180.0f / (float)M_PI),
+                        scan.num_points,
+                        packet_count);
+        }
 
         memcpy(txPacket.data, &scan, sizeof(ScanPacket_t));
         txPacket.dataLength = sizeof(ScanPacket_t);
