@@ -1,0 +1,2 @@
+obj-y += app.o
+obj-y += scan.o

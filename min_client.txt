@@ -1,0 +1,113 @@
+Sending FER...
+  pose=(0.00,-0.00) drone_cell=(100,99)
+\n=== Full map received ===
+Non-zero cells total: 55
+Grid min=-100 max=100
+\nGrid slice rows 70-90, cols 75-105:
+  row=70: all zero
+  row=71: all zero
+  row=72: all zero
+  row=73: all zero
+  row=74: all zero
+  row=75: all zero
+  row=76: all zero
+  row=77: all zero
+  row=78: all zero
+  row=79: all zero
+  row=80: all zero
+  row=81: all zero
+  row=82: all zero
+  row=83: all zero
+  row=84: all zero
+  row=85: all zero
+  row=86: all zero
+  row=87: all zero
+  row=88: [np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(10), np.int8(100), np.int8(0), np.int8(0), np.int8(0), np.int8(0)]
+  row=89: [np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(97), np.int8(-100), np.int8(0), np.int8(0), np.int8(0), np.int8(0)]
+\nAll non-zero (row,col,val):
+  (88,99) = 10
+  (88,100) = 100
+  (89,99) = 97
+  (89,100) = -100
+  (90,99) = -100
+  (90,100) = -100
+  (91,99) = -100
+  (91,100) = -100
+  (92,99) = -100
+  (92,100) = -100
+  (93,99) = -100
+  (93,100) = -100
+  (94,99) = -100
+  (94,100) = -100
+  (95,99) = -100
+  (95,100) = -100
+  (96,99) = -100
+  (96,100) = -100
+  (97,99) = -100
+  (97,100) = -100
+  (98,99) = -100
+  (98,100) = -100
+  (99,99) = -100
+  (99,100) = -100
+  (100,99) = -100
+  (100,100) = -100
+  (101,99) = -24
+  (101,100) = -100
+  (102,99) = -24
+  (102,100) = -100
+  pose=(0.00,-0.00) drone_cell=(100,99)
+\n=== Full map received ===
+Non-zero cells total: 55
+Grid min=-100 max=100
+\nGrid slice rows 70-90, cols 75-105:
+  row=70: all zero
+  row=71: all zero
+  row=72: all zero
+  row=73: all zero
+  row=74: all zero
+  row=75: all zero
+  row=76: all zero
+  row=77: all zero
+  row=78: all zero
+  row=79: all zero
+  row=80: all zero
+  row=81: all zero
+  row=82: all zero
+  row=83: all zero
+  row=84: all zero
+  row=85: all zero
+  row=86: all zero
+  row=87: all zero
+  row=88: [np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(10), np.int8(100), np.int8(0), np.int8(0), np.int8(0), np.int8(0)]
+  row=89: [np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(0), np.int8(97), np.int8(-100), np.int8(0), np.int8(0), np.int8(0), np.int8(0)]
+\nAll non-zero (row,col,val):
+  (88,99) = 10
+  (88,100) = 100
+  (89,99) = 97
+  (89,100) = -100
+  (90,99) = -100
+  (90,100) = -100
+  (91,99) = -100
+  (91,100) = -100
+  (92,99) = -100
+  (92,100) = -100
+  (93,99) = -100
+  (93,100) = -100
+  (94,99) = -100
+  (94,100) = -100
+  (95,99) = -100
+  (95,100) = -100
+  (96,99) = -100
+  (96,100) = -100
+  (97,99) = -100
+  (97,100) = -100
+  (98,99) = -100
+  (98,100) = -100
+  (99,99) = -100
+  (99,100) = -100
+  (100,99) = -100
+  (100,100) = -100
+  (101,99) = -24
+  (101,100) = -100
+  (102,99) = -24
+  (102,100) = -100

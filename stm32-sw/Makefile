@@ -1,0 +1,8 @@
+CRAZYFLIE_BASE ?= $(HOME)/crazyflie-firmware
+OOT_CONFIG     := $(PWD)/app-config
+include $(CRAZYFLIE_BASE)/tools/make/oot.mk
+
+CONFIG_APP_ENABLE=y
+CONFIG_APP_PRIORITY=0
+CONFIG_APP_STACKSIZE=600
+CONFIG_DECK_AI=y
