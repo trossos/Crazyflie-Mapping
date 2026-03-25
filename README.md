@@ -38,7 +38,10 @@ cfloader flash \
 
 ---
 
-## 2. STM32 Firmware (Crazyflie)
+## 2. To flash the ESP32 on the AI deck, refer to ESP32/UDP
+Check instructions in this branch
+
+## 3. STM32 Firmware (Crazyflie)
 
 All commands run from inside the `stm32-sw/` directory.
 
