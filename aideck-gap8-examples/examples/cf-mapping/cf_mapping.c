@@ -158,14 +158,14 @@ void start_example(void)
                    scan.num_points);
 
         // debug log
-        if (scan_count % 10 == 0) {
-            cpxPrintToConsole(LOG_TO_CRTP,
-                "scan #%u pts=%u pose=(%.2f,%.2f)",
-                (unsigned)scan_count,
-                (unsigned)scan.num_points,
-                (double)scan.pose_x,
-                (double)scan.pose_y);
-        }
+        // if (scan_count % 10 == 0) {
+        //     cpxPrintToConsole(LOG_TO_CRTP,
+        //         "scan #%u pts=%u pose=(%.2f,%.2f)",
+        //         (unsigned)scan_count,
+        //         (unsigned)scan.num_points,
+        //         (double)scan.pose_x,
+        //         (double)scan.pose_y);
+        // }
 
         // send pose + map delta every scan
         send_pose(scan.pose_x, scan.pose_y, scan.pose_yaw, &scan);

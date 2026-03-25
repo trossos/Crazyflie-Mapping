@@ -18,12 +18,13 @@
 #define CPX_F_APP            5
 #define PKT_TYPE_WAYPOINT    0x02
 #define FLIGHT_SPEED_S_PER_M 8.0f    // 0.125 m/s — slow
+#define TURN_SPEED_S_PER_M 10.0f 
 #define MAX_FLIGHT_DURATION  20.0f   // seconds cap
 #define PRE_ROTATE_DURATION  2.5f    // rotate before translating
 #define HOVER_Z              0.5f
-#define SPIN_STEPS           4       // 2 x 90 = 180 degrees
+#define SPIN_STEPS           2       // 2 x 90 = 180 degrees
 #define SPIN_STEP_DEG        90.0f
-#define SPIN_STEP_DURATION   4.0f    // seconds per 90 degree turn
+#define SPIN_STEP_DURATION   2.0f    // seconds per 90 degree turn
 #define SPIN_SETTLE_MS       500    // ms to wait after each spin step
 
 // per-direction obstacle thresholds
@@ -126,7 +127,7 @@ static void scanTask(void *param)
 
 // ── spin in place ─────────────────────────────────────────────────────────
 
-static void do_spin(float arrival_yaw)
+static void do_spin(float arrival_yaw, float x, float y)
 {
     DEBUG_PRINT("Spinning %d steps\n", SPIN_STEPS);
 
@@ -137,10 +138,10 @@ static void do_spin(float arrival_yaw)
         // relative=true, zero x,y,z — only yaw changes
         // Flow deck holds position naturally, no EKF fighting
         crtpCommanderHighLevelGoTo(
-            0.0f, 0.0f, 0.0f,
+            x, y, HOVER_Z,
             target_yaw,
             SPIN_STEP_DURATION,
-            true
+            false
         );
 
         vTaskDelay(M2T((uint32_t)(SPIN_STEP_DURATION * 1000.0f)
@@ -246,7 +247,7 @@ static void waypointTask(void *param)
 
         // step 3 — spin on arrival if requested
         if (wp.do_spin) {
-            do_spin(wp.yaw);
+            do_spin(wp.yaw, wp.x, wp.y);
         }
 
         // brief settle before next waypoint

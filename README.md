@@ -74,7 +74,7 @@ colcon build
 
 ```bash
 source /opt/ros/humble/setup.bash
-source ~/cf-mapping/ros2_ws/install/setup.bash
+source /ros2_ws/install/setup.bash
 ros2 run cf_mapping mapper_node
 ```
 

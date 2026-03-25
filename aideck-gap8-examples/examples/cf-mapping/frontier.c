@@ -1,5 +1,6 @@
 #include "frontier.h"
 #include <math.h>
+#include "cpx.h"
 
 // minimum distance from drone to frontier — ignore nearby frontiers
 #define MIN_FRONTIER_DIST_M  0.8f
@@ -105,8 +106,12 @@ int frontier_find(OccupancyMap_t *map,
             if (dist < min_dist_sq) continue;
 
             // destination must have clearance from known walls
-            if (!is_safe_landing(map, r, c, SAFE_RADIUS_CELLS)) continue;
-			if (!is_path_clear(map, drone_r, drone_c, r, c, PATH_CLEARANCE_CELLS)) continue;
+            if (!is_safe_landing(map, r, c, SAFE_RADIUS_CELLS)){
+                cpxPrintToConsole(LOG_TO_CRTP, "frontier failed, too close to wall");
+            }
+			if (!is_path_clear(map, drone_r, drone_c, r, c, PATH_CLEARANCE_CELLS)){
+                cpxPrintToConsole(LOG_TO_CRTP, "frontier failed, path is not clear");
+            } 
             // nearest valid frontier wins
             if (dist < best_dist) {
                 best_dist = dist;

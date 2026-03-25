@@ -18,4 +18,7 @@
  /usr/lib/gap_riscv_toolchain/riscv32-unknown-elf/sys-include/machine/_types.h \
  /usr/lib/gap_riscv_toolchain/riscv32-unknown-elf/sys-include/sys/lock.h \
  /usr/lib/gap_riscv_toolchain/riscv32-unknown-elf/sys-include/sys/cdefs.h \
- /usr/lib/gap_riscv_toolchain/riscv32-unknown-elf/sys-include/_ansi.h
+ /usr/lib/gap_riscv_toolchain/riscv32-unknown-elf/sys-include/_ansi.h \
+ /module/lib/cpx/inc/cpx.h \
+ /usr/lib/gap_riscv_toolchain/lib/gcc/riscv32-unknown-elf/7.1.1/include/stdbool.h \
+ /module/lib/cpx/inc/com.h
