@@ -13,6 +13,7 @@ static int world_to_grid(float world)
     return (int)(MAP_ORIGIN + world / MAP_RESOLUTION);
 }
 
+// Cast a raw you bresham from (x0,y0) to (x1,y1). If hit is 1, mark the end cell as occupied, otherwise mark it as free.
 static void cast_ray(OccupancyMap_t *map,
                      int x0, int y0,
                      int x1, int y1,

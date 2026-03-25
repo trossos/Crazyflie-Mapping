@@ -5,7 +5,8 @@
 #define MIN_FRONTIER_DIST_M  0.8f
 
 // minimum clearance from destination to any known wall
-#define SAFE_RADIUS_CELLS    6      // 6 * 0.05m = 0.30m
+#define SAFE_RADIUS_CELLS    6      // 6 * 0.05m = 0.30m clearance around landing point to ensure safe landing
+#define PATH_CLEARANCE_CELLS  4 	// 4 * 0.05m = 0.20m clearance along path to avoid flying through objects
 
 // ── helpers ───────────────────────────────────────────────────────────────
 
@@ -22,6 +23,41 @@ static int is_frontier(OccupancyMap_t *map, int r, int c)
     return 0;
 }
 
+// to fix the issue of the drone trying to fly through objects// returns 1 if straight line path from drone to frontier is clear
+static int is_path_clear(OccupancyMap_t *map,
+                          int r0, int c0,
+                          int r1, int c1,
+                          int clearance_cells)
+{
+    // Bresenham line from drone to frontier
+    int dx =  abs(c1 - c0);
+    int dy = -abs(r1 - r0);
+    int sx = c0 < c1 ? 1 : -1;
+    int sy = r0 < r1 ? 1 : -1;
+    int err = dx + dy;
+    int x = c0;
+    int y = r0;
+
+    while (1) {
+        // check cell and surrounding clearance
+        for (int dr = -clearance_cells; dr <= clearance_cells; dr++) {
+            for (int dc = -clearance_cells; dc <= clearance_cells; dc++) {
+                int nr = y + dr;
+                int nc = x + dc;
+                if (nr < 0 || nr >= MAP_SIZE) continue;
+                if (nc < 0 || nc >= MAP_SIZE) continue;
+                if (map->cells[nr][nc] > 0) return 0;  // occupied — path blocked
+            }
+        }
+
+        if (x == c1 && y == r1) break;
+
+        int e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x += sx; }
+        if (e2 <= dx) { err += dx; y += sy; }
+    }
+    return 1;
+}
 // returns 1 if no occupied cell exists within safe_cells of (r,c)
 static int is_safe_landing(OccupancyMap_t *map, int r, int c, int safe_cells)
 {
@@ -70,7 +106,7 @@ int frontier_find(OccupancyMap_t *map,
 
             // destination must have clearance from known walls
             if (!is_safe_landing(map, r, c, SAFE_RADIUS_CELLS)) continue;
-
+			if (!is_path_clear(map, drone_r, drone_c, r, c, PATH_CLEARANCE_CELLS)) continue;
             // nearest valid frontier wins
             if (dist < best_dist) {
                 best_dist = dist;
@@ -104,49 +140,3 @@ int frontier_find(OccupancyMap_t *map,
 
     return 1;
 }
-
-
-// ## Waypoint selection logic — full walkthrough
-
-// Every `FRONTIER_INTERVAL` scans GAP8 calls `frontier_find`. Here is exactly what it does to pick where the drone goes next:
-
-// **Step 1 — convert drone pose to grid**
-// ```
-// drone_r = 100 + pose_y / 0.05
-// drone_c = 100 + pose_x / 0.05
-// ```
-
-// This is where the drone currently sits in the grid.
-
-// **Step 2 — scan every cell**
-
-// All 200×200 = 40,000 cells are checked. For each cell three questions are asked in order:
-// ```
-// Q1: is this cell a frontier?
-//     → must be FREE (cells[r][c] < 0)
-//     → must touch at least one UNKNOWN cell (cells == 0)
-//     → if no → skip
-
-// Q2: is it far enough from the drone?
-//     → distance must be > MIN_FRONTIER_DIST_M (0.8m = 16 cells)
-//     → if too close → skip
-//     → prevents tiny moves and oscillation
-
-// Q3: is the destination safe to land at?
-//     → check every cell within SAFE_RADIUS_CELLS (6 cells = 0.30m)
-//     → if any of those cells is OCCUPIED → skip
-//     → prevents sending drone into a wall
-// ```
-
-// Only cells that pass all three questions are candidates.
-
-// **Step 3 — pick the nearest candidate**
-// ```
-// nearest valid frontier → becomes the waypoint
-// ```
-
-// Nearest is measured as squared distance in grid cells — no sqrt needed, just comparing dr²+dc².
-
-// **Step 4 — compute heading**
-// ```
-// yaw = atan2(fy - pose_y, fx - pose_x)
