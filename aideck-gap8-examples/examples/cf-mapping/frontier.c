@@ -2,14 +2,14 @@
 #include <math.h>
 #include "cpx.h"
 
-// minimum distance from drone to frontier — ignore nearby frontiers
+// minimum distance from drone to frontier  ignore nearby frontiers
 #define MIN_FRONTIER_DIST_M  0.8f
 
 // minimum clearance from destination to any known wall
 #define SAFE_RADIUS_CELLS    6      // 6 * 0.05m = 0.30m clearance around landing point to ensure safe landing
 #define PATH_CLEARANCE_CELLS  4 	// 4 * 0.05m = 0.20m clearance along path to avoid flying through objects
 
-// ── helpers ───────────────────────────────────────────────────────────────
+// helpers 
 
 // a frontier is a free cell with at least one unknown neighbour
 static int is_frontier(OccupancyMap_t *map, int r, int c)
@@ -21,7 +21,7 @@ static int is_frontier(OccupancyMap_t *map, int r, int c)
     if (c > 0          && map->cells[r][c-1] == 0) return 1;
     if (c < MAP_SIZE-1 && map->cells[r][c+1] == 0) return 1;
 
-    return 0;
+    return 0;	
 }
 
 // to fix the issue of the drone trying to fly through objects// returns 1 if straight line path from drone to frontier is clear
@@ -74,7 +74,7 @@ static int is_safe_landing(OccupancyMap_t *map, int r, int c, int safe_cells)
     return 1;
 }
 
-// ── frontier_find ─────────────────────────────────────────────────────────
+// frontier_find 
 
 int frontier_find(OccupancyMap_t *map,
                   float pose_x, float pose_y,

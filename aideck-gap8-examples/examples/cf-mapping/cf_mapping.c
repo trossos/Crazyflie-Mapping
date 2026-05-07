@@ -8,7 +8,7 @@
 
 #define MAX_POINTS 5
 
-// ── structs ───────────────────────────────────────────────────────────────
+// structs
 
 typedef struct __attribute__((packed)) {
     uint8_t num_points;
@@ -36,24 +36,24 @@ typedef struct __attribute__((packed)) {
     float dist_right;
 } PosePacket_t;
 
-// ── CPX IDs ───────────────────────────────────────────────────────────────
+// CPX IDs
 #define CPX_F_APP    5
 #define CPX_F_MAP   10
 #define CPX_F_POSE  11
 
-// ── constants ─────────────────────────────────────────────────────────────
+// constants 
 #define MAP_DELTA_END     255
 #define FRONTIER_INTERVAL  100    // every 30 scans = 3 seconds
 #define HOVER_Z            0.25f  // must match STM32 takeoff height
 #define PKT_TYPE_WAYPOINT  0x02  // type tag for outgoing waypoint packets
 
-// ── state ─────────────────────────────────────────────────────────────────
+// state
 static CPXPacket_t rxPacket;
 static CPXPacket_t txPacket;
 PI_L2 OccupancyMap_t map;
 uint8_t dirty[MAP_SIZE];
 
-// ── send_map_delta ────────────────────────────────────────────────────────
+// send_map_delta
 
 static void send_map_delta(void)
 {
@@ -67,12 +67,13 @@ static void send_map_delta(void)
         chunk.chunk_index = chunk_idx++;
         chunk.row         = (uint8_t)row;
         memcpy(chunk.data, map.cells[row], MAP_SIZE);
-
+		// <*WIFI_SEND*>
         cpxInitRoute(CPX_T_GAP8, CPX_T_WIFI_HOST,
                      CPX_F_MAP, &txPacket.route);
         memcpy(txPacket.data, &chunk, sizeof(MapChunk_t));
         txPacket.dataLength = sizeof(MapChunk_t);
         cpxSendPacketBlocking(&txPacket);
+		// <*WIFI_SEND*>        
     }
 
     // sentinel — tells Python to redraw
@@ -86,7 +87,7 @@ static void send_map_delta(void)
     cpxSendPacketBlocking(&txPacket);
 }
 
-// ── send_pose ─────────────────────────────────────────────────────────────
+// send_pose 
 
 static void send_pose(float px, float py, float pyaw, ScanPacket_t *scan)
 {
@@ -111,12 +112,14 @@ static void send_pose(float px, float py, float pyaw, ScanPacket_t *scan)
     cpxSendPacketBlocking(&txPacket);
 }
 
-// ── send_waypoint ─────────────────────────────────────────────────────────
+//send_waypoint
 
 static void send_waypoint(WaypointPacket_t *wp)
 {
-    // prefix with type tag — STM32 uses this to identify waypoint packets
+    // prefix with type tag  STM32 uses this to identify waypoint packets
     // since STM32 cannot filter by CPX function ID
+	
+	// <*STM32_SEND*>
     uint8_t buf[1 + sizeof(WaypointPacket_t)];
     buf[0] = PKT_TYPE_WAYPOINT;
     memcpy(buf + 1, wp, sizeof(WaypointPacket_t));
@@ -126,9 +129,10 @@ static void send_waypoint(WaypointPacket_t *wp)
     memcpy(txPacket.data, buf, sizeof(buf));
     txPacket.dataLength = sizeof(buf);
     cpxSendPacketBlocking(&txPacket);
+	// <*STM32_SEND*>
 }
 
-// ── main loop ─────────────────────────────────────────────────────────────
+//main loop
 
 void start_example(void)
 {

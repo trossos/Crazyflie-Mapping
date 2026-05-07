@@ -105,7 +105,24 @@ ros2 run rviz2 rviz2
 | `/cf/pose` | `geometry_msgs/PoseStamped` | Drone position and heading |
 
 ---
+# Crazyflie Mission Startup Guide
 
+Once the firmware has been flashed to the hardware and the ROS 2 workspace is launched, follow these steps to begin the mission:
+
+## 1. Initialization
+Power on the Crazyflie. The drone's power-on position is automatically recorded as the map origin `(0,0)`.
+
+## 2. Manual Takeoff
+Using `cfclient`, arm the motors and initiate a manual takeoff to a stable hovering altitude.
+
+## 3. Autonomous Toggle
+Enable the navigation logic by setting the Crazyflie firmware parameter `mapper.autonomous` to `1`.
+
+## 4. Mapping & Exploration
+The system will begin processing ToF data on the GAP8, updating the occupancy grid, and automatically navigating to calculated waypoints.
+
+## 5. Completion
+The drone will continue to explore until no valid `frontier` cells remain, at which point it will hold its final position.
 ## Notes
 
 - Make sure no other process is bound to **UDP port 5001** before running the mapper node.

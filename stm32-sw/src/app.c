@@ -14,10 +14,10 @@
 #define DEBUG_MODULE "MAPPER"
 #include "debug.h"
 
-// ── constants ─────────────────────────────────────────────────────────────
+//  constants 
 #define CPX_F_APP            5
 #define PKT_TYPE_WAYPOINT    0x02
-#define FLIGHT_SPEED_S_PER_M 8.0f    // 0.125 m/s — slow
+#define FLIGHT_SPEED_S_PER_M 8.0f    // 0.125 m/s 
 #define TURN_SPEED_S_PER_M 10.0f 
 #define MAX_FLIGHT_DURATION  20.0f   // seconds cap
 #define PRE_ROTATE_DURATION  2.5f    // rotate before translating
@@ -32,14 +32,14 @@
 #define OBSTACLE_STOP_BACK   0.20f
 #define OBSTACLE_STOP_SIDE   0.20f
 
-// ── autonomous param ──────────────────────────────────────────────────────
+//  autonomous param 
 static uint8_t autonomous_enabled = 0;
 
 PARAM_GROUP_START(mapper)
 PARAM_ADD(PARAM_UINT8, autonomous, &autonomous_enabled)
 PARAM_GROUP_STOP(mapper)
 
-// ── shared state ──────────────────────────────────────────────────────────
+//  shared state 
 static volatile float current_range_front = 9999.0f;
 static volatile float current_range_back  = 9999.0f;
 static volatile float current_range_left  = 9999.0f;
@@ -48,7 +48,7 @@ static volatile float current_pose_x      = 0.0f;
 static volatile float current_pose_y      = 0.0f;
 static volatile float current_pose_yaw    = 0.0f;
 
-// ── waypoint struct — must match frontier.h on GAP8 ──────────────────────
+//  waypoint struct  must match frontier.h on GAP8
 typedef struct __attribute__((packed)) {
     float   x;
     float   y;
@@ -58,7 +58,7 @@ typedef struct __attribute__((packed)) {
     uint8_t do_spin;
 } WaypointPacket_t;
 
-// ── task 1: scan sender ───────────────────────────────────────────────────
+//  task 1: scan sender 
 
 static void scanTask(void *param)
 {
@@ -125,7 +125,7 @@ static void scanTask(void *param)
     }
 }
 
-// ── spin in place ─────────────────────────────────────────────────────────
+//  spin in place 
 
 static void do_spin(float arrival_yaw, float x, float y)
 {
@@ -153,7 +153,7 @@ static void do_spin(float arrival_yaw, float x, float y)
     DEBUG_PRINT("Spin complete\n");
 }
 
-// ── task 2: waypoint receiver ─────────────────────────────────────────────
+// task 2: waypoint receiver 
 
 static void waypointTask(void *param)
 {
@@ -165,14 +165,14 @@ static void waypointTask(void *param)
     WaypointPacket_t wp;
 
     while (1) {
-        cpxInternalRouterReceiveOthers(&rxPacket);
 
-        // filter — only waypoint packets
-        if (rxPacket.dataLength < 1 + sizeof(WaypointPacket_t)) continue;
-        if (rxPacket.data[0] != PKT_TYPE_WAYPOINT) continue;
-
-        memcpy(&wp, rxPacket.data + 1, sizeof(WaypointPacket_t));
-
+		// <*STM32_REC*>
+		cpxInternalRouterReceiveOthers(&rxPacket);
+		// filter — only waypoint packets
+		if (rxPacket.dataLength < 1 + sizeof(WaypointPacket_t)) continue;
+		if (rxPacket.data[0] != PKT_TYPE_WAYPOINT) continue;
+		memcpy(&wp, rxPacket.data + 1, sizeof(WaypointPacket_t));
+		// <*STM32_REC*>
         if (!wp.valid) {
             DEBUG_PRINT("No frontier — hovering\n");
             continue;
@@ -255,7 +255,7 @@ static void waypointTask(void *param)
     }
 }
 
-// ── entry point ───────────────────────────────────────────name────────────
+// entry point 
 
 void appMain()
 {

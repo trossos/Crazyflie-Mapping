@@ -11,7 +11,7 @@ import struct
 import threading
 import math
 
-# ── config ────────────────────────────────────────────────
+# config 
 AI_DECK_IP    = "192.168.4.1"
 AI_DECK_PORT  = 5000
 MY_PORT       = 5001
@@ -21,7 +21,7 @@ MAP_ORIGIN    = 100           # grid cell that maps to world (0,0)
 CPX_F_MAP     = 10
 CPX_F_POSE    = 11
 SENTINEL      = 255
-# ──────────────────────────────────────────────────────────
+# 
 
 class CfMapperNode(Node):
 
@@ -50,7 +50,7 @@ class CfMapperNode(Node):
         self.udp_thread = threading.Thread(target=self._udp_loop, daemon=True)
         self.udp_thread.start()
 
-    # ── UDP receive loop ───────────────────────────────────
+    # UDP receive loop 
 
     def _udp_loop(self):
         while rclpy.ok():
@@ -102,7 +102,7 @@ class CfMapperNode(Node):
         self.pose = (vals[0], vals[1], vals[2])
         self._publish_pose()
 
-    # ── ROS2 publishers ────────────────────────────────────
+    # ROS2 publishers 
 
     def _publish_map(self):
         msg             = OccupancyGrid()
